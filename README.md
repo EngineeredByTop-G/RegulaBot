@@ -9,7 +9,7 @@
 
 # RegulaBot
 
-[**Compare the clauses**](https://engineeredbytop-g.github.io/regulabot/) · [All projects](https://engineeredbytop-g.github.io/) · [Gowtham Gowda Nagaraju](https://github.com/EngineeredByTop-G)
+[**Compare the clauses**](https://engineeredbytop-g.github.io/regulabot/) · [Try this call](https://engineeredbytop-g.github.io/on-call/#regulabot) · [All projects](https://engineeredbytop-g.github.io/) · [Gowtham Gowda Nagaraju](https://github.com/EngineeredByTop-G)
 
 I built RegulaBot to put the retrieved passages next to a draft policy review. The useful question is whether the passage actually supports the conclusion.
 
