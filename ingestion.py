@@ -25,7 +25,7 @@ from PyPDF2 import PdfReader
 logger = logging.getLogger(__name__)
 
 # Chunking parameters — per spec
-CHUNK_SIZE    = 500   # tokens (characters used as proxy — close enough for embeddings)
+CHUNK_SIZE    = 500   # characters, measured by len()
 CHUNK_OVERLAP = 50
 
 

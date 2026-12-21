@@ -15,14 +15,13 @@ Run:
   streamlit run app.py
 """
 
-import tempfile
-from pathlib import Path
+from policy_input import display_text, extract_policy
 
 import streamlit as st
 from dotenv import load_dotenv
 
 from ingestion import load_and_chunk
-from query_engine import run_compliance_query, run_query_on_uploaded_pdf
+from query_engine import run_compliance_query
 from vectorstore import index_exists, list_available_indexes
 
 load_dotenv()
@@ -156,11 +155,15 @@ def parse_response_sections(response_text: str) -> dict:
 # ---------------------------------------------------------------------------
 def render_response(sections: dict) -> None:
     """Render the structured compliance response with coloured sections."""
+    if not all(sections[key] for key in ("compliant", "noncompliant", "actions")):
+        st.warning("The answer was incomplete or used unexpected headings. Review the original text below.")
+        st.text(sections["raw"])
+        return
     if sections["compliant"]:
         st.markdown(f"""
         <div class="compliant-box">
             <div class="section-title">✅ 1. Compliant Areas</div>
-            <div>{sections['compliant'].replace(chr(10), '<br>')}</div>
+            <div>{display_text(sections['compliant']).replace(chr(10), '<br>')}</div>
         </div>
         """, unsafe_allow_html=True)
     else:
@@ -175,7 +178,7 @@ def render_response(sections: dict) -> None:
         st.markdown(f"""
         <div class="noncompliant-box">
             <div class="section-title">❌ 2. Non-Compliant Areas</div>
-            <div>{sections['noncompliant'].replace(chr(10), '<br>')}</div>
+            <div>{display_text(sections['noncompliant']).replace(chr(10), '<br>')}</div>
         </div>
         """, unsafe_allow_html=True)
     else:
@@ -190,7 +193,7 @@ def render_response(sections: dict) -> None:
         st.markdown(f"""
         <div class="actions-box">
             <div class="section-title">🔧 3. Recommended Actions</div>
-            <div>{sections['actions'].replace(chr(10), '<br>')}</div>
+            <div>{display_text(sections['actions']).replace(chr(10), '<br>')}</div>
         </div>
         """, unsafe_allow_html=True)
 
@@ -273,6 +276,7 @@ def main():
             "What do you want to check?",
             placeholder="Examples:\n• Does our password policy comply with PCI-DSS requirements?\n• Are we meeting GDPR Article 32 security obligations?\n• What operational risk controls does FCA SYSC 13 require?",
             height=120,
+            key="review_question",
         )
 
         # -- Example queries ----------------------------------------------
@@ -286,19 +290,15 @@ def main():
                 "What vulnerability management controls does PCI-DSS require?",
             ]
             for ex in examples:
-                if st.button(ex, key=ex):
-                    st.session_state["query_prefill"] = ex
-
-        # Pre-fill query from example button
-        if "query_prefill" in st.session_state and not query:
-            query = st.session_state.pop("query_prefill")
+                st.button(ex, key=ex, on_click=st.session_state.update,
+                          args=({"review_question": ex},))
 
         # -- Submit -------------------------------------------------------
         col_btn, col_info = st.columns([1, 3])
         with col_btn:
             submitted = st.button("Analyse", type="primary", use_container_width=True)
         with col_info:
-            st.caption("Retrieves top-5 relevant clauses then asks GPT-4o for compliance analysis.")
+            st.caption("Up to five excerpts, your question and policy text go to OpenAI. Use approved data only. Review the evidence before drawing conclusions.")
 
         st.divider()
 
@@ -315,14 +315,13 @@ def main():
                     final_policy = policy_text
 
                     if uploaded_pdf is not None:
-                        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
-                            tmp.write(uploaded_pdf.read())
-                            tmp_path = tmp.name
-
-                        uploaded_chunks = load_and_chunk(tmp_path)
-                        uploaded_text   = "\n\n".join(
-                            c.page_content for c in uploaded_chunks[:30]
-                        )
+                        try:
+                            uploaded_text, truncated = extract_policy(uploaded_pdf.getvalue(), load_and_chunk)
+                        except Exception:
+                            st.error("Could not read the policy. Check that the PDF contains selectable text.")
+                            return
+                        if truncated:
+                            st.warning("Only the first 30 extracted chunks of this policy were included.")
                         final_policy = uploaded_text + "\n\n" + policy_text
 
                     result = run_compliance_query(
@@ -358,10 +357,10 @@ def main():
                             <div class="chunk-card">
                                 <div class="chunk-meta">
                                     Excerpt {i} &nbsp;·&nbsp;
-                                    {chunk.metadata.get('source', 'unknown')} &nbsp;·&nbsp;
-                                    Page {chunk.metadata.get('page', '?')}
+                                    {display_text(chunk.metadata.get('source', 'unknown'))} &nbsp;·&nbsp;
+                                    Page {display_text(chunk.metadata.get('page', '?'))}
                                 </div>
-                                {chunk.page_content}
+                                {display_text(chunk.page_content)}
                             </div>
                             """, unsafe_allow_html=True)
 
